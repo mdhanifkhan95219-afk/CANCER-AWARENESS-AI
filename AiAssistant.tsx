@@ -20,7 +20,8 @@ interface ChatMessage {
 }
 
 export const AiAssistant: React.FC = () => {
-  const [messages, setMessages] = useState<ChatMessage[]>([
+  const [apiKey,setApiKey] = useState<string>('');
+const [messages, setMessages] = useState<ChatMessage[]>([
     {
       id: 'welcome-1',
       sender: 'assistant',
@@ -100,7 +101,47 @@ What cancer awareness or biology topic would you like to explore today?`,
           history: historyPayload,
         }),
       });
+       // If a Gemini API key is pasted in the UI, call Gemini directly for live replies
+      const trimmedKey = apiKey.trim();
+      if (trimmedKey) {
+        const geminiRes = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(trimmedKey)}`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              contents: [
+                {
+                  role: 'user',
+                  parts: [
+                    {
+                      text: `You are an educational Cancer Awareness AI assistant for a Class 12 CBSE AI project. Give a clear, accurate student-friendly answer and briefly remind the user to consult a qualified doctor for personal medical advice.\n\nQuestion: ${textToSend.trim()}`,
+                    },
+                  ],
+                },
+              ],
+            }),
+          }
+        );
 
+        if (!geminiRes.ok) {
+          throw new Error(`Gemini API returned ${geminiRes.status}`);
+        }
+
+        const geminiData = await geminiRes.json();
+        const liveReply = geminiData?.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
+        setLastFailedMessage(null);
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: `assistant-${Date.now()}`,
+            sender: 'assistant',
+            text: liveReply || getStaticEducationalReply(textToSend.trim()),
+            timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+          },
+        ]);
+        return;
+      } 
       const contentType = response.headers.get('content-type') || '';
       if (response.status === 404 || !contentType.includes('application/json')) {
         // Static hosting fallback (e.g. GitHub Pages where Express /api/chat is not running)
@@ -127,7 +168,6 @@ What cancer awareness or biology topic would you like to explore today?`,
         }
         return;
       }
-
       // Success, clear last failed message
       setLastFailedMessage(null);
 
@@ -377,6 +417,13 @@ What cancer awareness or biology topic would you like to explore today?`,
             }}
             className="p-4 bg-white border-t border-slate-200 flex items-center gap-2"
           >
+            <input
+  type="password"
+  value={apiKey}
+  onChange={(e) => setApiKey(e.target.value)}
+  placeholder="Optional: Paste Gemini API key for live AI..."
+  className="px-3 py-2 rounded-xl border border-slate-200 text-xs text-slate-800 bg-slate-50"
+/>
             <input
               type="text"
               value={inputMessage}
